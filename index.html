@@ -1685,7 +1685,7 @@ function loadStamps(){try{return JSON.parse(localStorage.getItem('seasonStamps')
 function finish(){
   state='done';cue('');master.gain.setTargetAtTime(0,ac.currentTime+.8,.5);ambGain.gain.setTargetAtTime(0,ac.currentTime,.2);
   const acc=Math.round((accuracy()||0)*100),tier=calcTier(),S=SEASON,st=loadStamps(),d=new Date();
-  if(st[S.key]==null||tier<st[S.key])st[S.key]=tier;try{localStorage.setItem('seasonStamps',JSON.stringify(st))}catch(e){}
+  if(st[S.key]==null||tier<st[S.key])st[S.key]=tier;if(!DEMO.on)try{localStorage.setItem('seasonStamps',JSON.stringify(st))}catch(e){}
   const day=`${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일`,wd='일월화수목금토'[d.getDay()];
   $('resDate').textContent=`${day} ${wd}요일`;
   $('resKick').textContent='공연 리뷰';
@@ -2142,7 +2142,7 @@ function loop(ts){
   PARTS.forEach(p=>p.pulse=Math.max(0,p.pulse-dt*5));bdPulse=Math.max(0,bdPulse-dt*3);
   /* #demo preview: auto-conduct and hold the play quality at the slider value */
   if(DEMO.on&&!paused){if(state==='ready'&&ts>DEMO.nx){DEMO.nx=ts+1500;onGesture('beat',.5)}
-    else if(state==='play'){const b=Math.round(pos);if(b!==DEMO.b&&Math.abs(pos-b)<.08){DEMO.b=b;onGesture('beat',.5)}threat=.15+.85*DEMO.lv;health=Math.max(.03,1-DEMO.lv)}}if(state==='finale'&&Math.random()<dt*1.6)bdPulse=1;
+    else if(state==='play'){const b=Math.round(pos);if(b!==DEMO.b&&Math.abs(pos-b)<.08){DEMO.b=b;onGesture('beat',.5)}threat=.15+.85*DEMO.lv;health=Math.max(.03,1-DEMO.lv);gStats.cutoff=true}}if(state==='finale'&&Math.random()<dt*1.6)bdPulse=1;
   const t=ts/1000;
   actors.forEach(a=>{
     const p=a.part?PARTS[PI[a.part]]:null,pl=p?p.pulse:PARTS[0].pulse*.5;
@@ -2180,12 +2180,20 @@ function loop(ts){
 }
 requestAnimationFrame(loop);
 const DEMO={on:location.hash.includes('demo'),lv:0,nx:0,b:-1};
-if(DEMO.on){const d=document.createElement('div');d.id='demoPanel';d.style.cssText='position:fixed;left:12px;bottom:12px;z-index:99999;background:rgba(20,20,28,.85);color:#fff;font:14px sans-serif;padding:10px 12px;border-radius:10px;display:flex;flex-direction:column;gap:8px';
-  d.innerHTML='<div>미리보기 (자동 지휘)</div><div id="dmS"></div><label>잘함 <input id="dmLv" type="range" min="0" max="1" step=".05" value="0" style="width:160px;vertical-align:middle"> 못함</label>';
+if(DEMO.on){const d=document.createElement('div');d.id='demoPanel';
+  d.innerHTML='<style>#demoPanel{position:fixed;left:14px;bottom:14px;z-index:99999;width:264px;background:rgba(18,14,14,.9);color:#f4efe6;font:14px "Gowun Dodum",sans-serif;padding:12px 14px;border:1px solid #c9a45c88;border-radius:14px;display:flex;flex-direction:column;gap:9px}#demoPanel[hidden]{display:none}#demoPanel .row{display:flex;gap:6px}#demoPanel button{flex:1;padding:7px 0;border:1px solid #c9a45c66;border-radius:8px;background:#2a2222;color:#f4efe6;font:inherit;cursor:pointer}#demoPanel button.on{background:#c9a45c;color:#1c1512}#demoPanel input{width:100%;margin:0;accent-color:#c9a45c}#demoPanel small{color:#f4efe699}#grHint{display:none!important}body:has(#result:not([hidden])) #demoPanel{width:112px;padding:8px;font-size:12px}body:has(#result:not([hidden])) #demoPanel :is(b,input,small,#dmR){display:none}body:has(#result:not([hidden])) #demoPanel .row{display:grid;grid-template-columns:1fr 1fr}body:has(#result:not([hidden])) #demoPanel #dmQ{grid-template-columns:1fr}</style>'
+    +'<b>발표용 미리보기 (자동 지휘)</b><div class="row" id="dmS"></div><div class="row" id="dmQ"></div><input id="dmLv" type="range" min="0" max="1" step=".05" value="0" aria-label="못한 정도"><div class="row" id="dmR"></div><small>H 키: 패널 숨기기</small>';
   document.body.appendChild(d);
-  const btn=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.style.cssText='margin-right:4px;padding:4px 8px;border-radius:6px;border:0;cursor:pointer';b.onclick=f;return b};
-  [['봄','spring'],['여름','summer'],['가을','autumn'],['겨울','winter']].forEach(([t,k])=>$('dmS').appendChild(btn(t,()=>{grNoCam=true;if(!ac)initAudio();ac.resume();paused=false;SEASON=SEASONS[k];DEMO.nx=0;DEMO.b=-1;start(true)})));
-  $('dmLv').oninput=e=>{DEMO.lv=+e.target.value};
+  const btn=(box,t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{b.blur();f()};$(box).appendChild(b);return b};
+  const sb=[['봄','spring'],['여름','summer'],['가을','autumn'],['겨울','winter']].map(([t,k])=>{const b=btn('dmS',t,()=>{grNoCam=true;if(!ac)initAudio();ac.resume();if(paused)togglePause(false);SEASON=SEASONS[k];DEMO.nx=0;DEMO.b=-1;start(true);sb.forEach(x=>x.classList.toggle('on',x===b))});return b});
+  const setLv=v=>{DEMO.lv=v;$('dmLv').value=v;good.classList.toggle('on',v===0);bad.classList.toggle('on',v===1)};
+  const good=btn('dmQ','👍 잘함',()=>setLv(0)),bad=btn('dmQ','👎 못함',()=>setLv(1));
+  $('dmLv').oninput=e=>setLv(+e.target.value);setLv(0);
+  /* jump straight to the newspaper review for the current level (sample stats) */
+  btn('dmR','📰 결과 신문 보기',()=>{if(!(state==='play'||state==='ready'))return;if(paused)togglePause(false);
+    const lv=DEMO.lv,i=lv<=.4?0:lv<=.65?1:2;health=Math.max(.03,1-lv);gStats.cutoff=true;hits=[{perfect:46,good:3,miss:1},{perfect:28,good:14,miss:8},{perfect:12,good:14,miss:24}][i];maxCombo=[42,18,6][i];saves=[FOCUS.length,Math.ceil(FOCUS.length/2),0][i];stops=0;conductTime=Math.max(conductTime,60);
+    state='done';snapWanted=true;setTimeout(finish,250)});
+  addEventListener('keydown',e=>{if(e.code==='KeyH'&&!e.repeat){e.preventDefault();e.stopPropagation();d.hidden=!d.hidden}},true);
   d.addEventListener('keydown',e=>e.stopPropagation())}
 if(location.hash==='#debug')window.dbg={x:c=>eval(c),look:d=>{yawTarget=yaw=d*D2R},jump:b=>{pos=b},st:()=>state,pose:r=>{camOn=true;onPose(r)},calibStep:()=>({calibOn,calibStep,LC,beatAmp:TUNE.beatAmp,lcStage}),forceCalib:()=>{camOn=true;openCalib()},head:()=>({yawTarget:Math.round(yawTarget/D2R),yaw:Math.round(yaw/D2R),gaze}),g:()=>({rh:{vy:+rh.vy.toFixed(2),amps:rh.amps.length,sw:shoulderW},gStats,vol,leftH,holding:rh.holding,smooth:rh.smooth,acc:accState.map(a=>a.hit),state,pos:Math.round(pos*10)/10}),s:()=>({pos,state,bpm}),setBase:()=>{baseAmp=.33;TUNE.beatAmp=.08}};
 applySeason('spring');showGreenRoom();
